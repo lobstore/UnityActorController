@@ -1,212 +1,176 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
+
 namespace LOGIYGames.Core
 {
     public class StateMachine
     {
+        private readonly Dictionary<Type, StateNode> nodes = new();
+        private readonly List<ITransition> anyTransitions = new();
+
         public StateNode CurrentNode { get; private set; }
-
-        public string LastTransition { get; private set; } = "";
-
-        private readonly Dictionary<Type, StateNode> _nodes = new();
-
-        private readonly HashSet<ITransition> _anyTransitions = new();
+        public string LastTransition { get; private set; } = string.Empty;
+        public IState CurrentState => CurrentNode?.State;
 
         public void Update()
         {
             var transition = GetTransition();
-
             if (transition != null)
-            {
                 ChangeState(transition.To);
-            }
 
-            CurrentNode?.State?.LogicUpdate();
+            CurrentNode?.State.LogicUpdate();
         }
 
         public void FixedUpdate()
         {
-            CurrentNode?.State?.PhysicsUpdate();
+            CurrentNode?.State.PhysicsUpdate();
         }
 
         public void LateUpdate()
         {
-            CurrentNode?.State?.LateUpdate();
+            CurrentNode?.State.LateUpdate();
         }
 
         public void AddState(IState state)
         {
+            if (state == null)
+                throw new ArgumentNullException(nameof(state));
+
             var type = state.GetType();
-
-            if (_nodes.ContainsKey(type))
-                return;
-
-            _nodes.Add(type, new StateNode(state));
+            if (!nodes.ContainsKey(type))
+                nodes.Add(type, new StateNode(state));
         }
 
-        public void RemoveState<T>()
-            where T : IState
+        public void RemoveState<T>() where T : IState
         {
-            var type = typeof(T);
+            RemoveState(typeof(T));
+        }
 
-            if (!_nodes.ContainsKey(type))
+        public void RemoveState(Type type)
+        {
+            if (type == null || !nodes.TryGetValue(type, out var node))
                 return;
 
-            foreach (var node in _nodes.Values)
-            {
-                node.Transitions.RemoveWhere(
-                    t => t.To == type);
-            }
+            foreach (var existingNode in nodes.Values)
+                existingNode.RemoveTransitions(type);
 
-            _anyTransitions.RemoveWhere(
-                t => t.To == type);
+            anyTransitions.RemoveAll(transition => transition.To == type);
 
-            if (CurrentNode != null &&
-                CurrentNode.State.GetType() == type)
+            if (ReferenceEquals(CurrentNode, node))
             {
-                CurrentNode.State.Exit();
+                node.State.Exit();
                 CurrentNode = null;
             }
 
-            _nodes.Remove(type);
+            nodes.Remove(type);
         }
 
-        public bool HasState<T>()
-            where T : IState
+        public bool HasState<T>() where T : IState
         {
-            return _nodes.ContainsKey(typeof(T));
+            return nodes.ContainsKey(typeof(T));
         }
 
-        public T GetState<T>()
-            where T : class, IState
+        public T GetState<T>() where T : class, IState
         {
-            if (_nodes.TryGetValue(typeof(T), out var node))
-            {
-                return node.State as T;
-            }
-
-            return null;
+            return nodes.TryGetValue(typeof(T), out var node) ? node.State as T : null;
         }
 
-        public void SetState<T>()
-            where T : IState
-        {
-            var type = typeof(T);
-
-            if (!_nodes.TryGetValue(type, out var node))
-                return;
-
-            CurrentNode = node;
-
-            CurrentNode.State.Enter();
-        }
-
-        public void ChangeState<T>()
-            where T : IState
+        public void SetState<T>() where T : IState
         {
             ChangeState(typeof(T));
         }
 
-        private void ChangeState(Type type)
+        public void ChangeState<T>() where T : IState
         {
-            if (!_nodes.TryGetValue(type, out var nextNode))
-                return;
-
-            if (CurrentNode == nextNode)
-                return;
-
-            var previousState = CurrentNode?.State;
-
-            previousState?.Exit();
-
-            nextNode.State.Enter();
-
-            LastTransition =
-                $"{previousState?.GetType().Name} -> {nextNode.State.GetType().Name}";
-
-            CurrentNode = nextNode;
+            ChangeState(typeof(T));
         }
 
-        public void AddTransition<TFrom, TTo>(
-            IPredicate condition)
+        public void ChangeState(Type type)
+        {
+            if (type == null || !nodes.TryGetValue(type, out var nextNode))
+                return;
+
+            ChangeState(nextNode);
+        }
+
+        public void AddTransition<TFrom, TTo>(IPredicate condition)
             where TFrom : IState
             where TTo : IState
         {
-            var fromType = typeof(TFrom);
-            var toType = typeof(TTo);
+            if (condition == null)
+                throw new ArgumentNullException(nameof(condition));
 
-            if (!_nodes.TryGetValue(fromType, out var fromNode))
+            if (!nodes.TryGetValue(typeof(TFrom), out var fromNode) ||
+                !nodes.ContainsKey(typeof(TTo)))
                 return;
 
-            if (!_nodes.ContainsKey(toType))
-                return;
-
-            fromNode.AddTransition(toType, condition);
+            fromNode.AddTransition(typeof(TTo), condition);
         }
 
-        public void AddAnyTransition<TTo>(
-            IPredicate condition)
-            where TTo : IState
+        public void AddAnyTransition<TTo>(IPredicate condition) where TTo : IState
         {
-            var toType = typeof(TTo);
+            if (condition == null)
+                throw new ArgumentNullException(nameof(condition));
 
-            if (!_nodes.ContainsKey(toType))
-                return;
-
-            _anyTransitions.Add(
-                new Transition(toType, condition));
+            if (nodes.ContainsKey(typeof(TTo)))
+                anyTransitions.Add(new Transition(typeof(TTo), condition));
         }
 
         public void RemoveTransition<TFrom, TTo>()
             where TFrom : IState
             where TTo : IState
         {
-            var fromType = typeof(TFrom);
-            var toType = typeof(TTo);
+            if (nodes.TryGetValue(typeof(TFrom), out var fromNode))
+                fromNode.RemoveTransitions(typeof(TTo));
+        }
 
-            if (!_nodes.TryGetValue(fromType, out var fromNode))
+        public void RemoveAnyTransition<TTo>() where TTo : IState
+        {
+            anyTransitions.RemoveAll(transition => transition.To == typeof(TTo));
+        }
+
+        public bool IsInState<T>() where T : IState
+        {
+            return CurrentNode != null && CurrentNode.State.GetType() == typeof(T);
+        }
+
+        private void ChangeState(StateNode nextNode)
+        {
+            if (ReferenceEquals(CurrentNode, nextNode))
                 return;
 
-            fromNode.Transitions.RemoveWhere(
-                t => t.To == toType);
-        }
+            var previousState = CurrentNode?.State;
+            previousState?.Exit();
 
-        public void RemoveAnyTransition<TTo>()
-            where TTo : IState
-        {
-            var toType = typeof(TTo);
+            CurrentNode = nextNode;
+            CurrentNode.State.Enter();
 
-            _anyTransitions.RemoveWhere(
-                t => t.To == toType);
-        }
-
-        public bool IsInState<T>()
-            where T : IState
-        {
-            if (CurrentNode == null)
-                return false;
-
-            return CurrentNode.State.GetType() == typeof(T);
+            LastTransition = $"{previousState?.GetType().Name} -> {CurrentNode.State.GetType().Name}";
         }
 
         private ITransition GetTransition()
         {
-            // Any transitions
-            foreach (var transition in _anyTransitions)
+            var currentNode = CurrentNode;
+            if (currentNode == null)
+                return null;
+
+            for (var i = 0; i < anyTransitions.Count; i++)
             {
-                if (!HasTransitionTarget(transition))
+                var transition = anyTransitions[i];
+                if (!HasTransitionTarget(transition) ||
+                    transition.To == currentNode.State.GetType())
                     continue;
-                if (transition.To == CurrentNode.State.GetType())
-                {
-                    continue;
-                }
+
                 if (transition.Condition.Evaluate())
                     return transition;
             }
 
-            foreach (var transition in CurrentNode.Transitions)
+            var transitions = currentNode.Transitions;
+            for (var i = 0; i < transitions.Count; i++)
             {
-                if (!HasTransitionTarget(transition))
+                var transition = transitions[i];
+                if (!HasTransitionTarget(transition) ||
+                    transition.To == currentNode.State.GetType())
                     continue;
 
                 if (transition.Condition.Evaluate())
@@ -216,50 +180,32 @@ namespace LOGIYGames.Core
             return null;
         }
 
-        private bool HasTransitionTarget(
-            ITransition transition)
+        private bool HasTransitionTarget(ITransition transition)
         {
-            return _nodes.ContainsKey(transition.To);
+            return transition != null && nodes.ContainsKey(transition.To);
         }
 
         public class StateNode
         {
+            private readonly List<ITransition> transitions = new();
+
             public IState State { get; }
+            public IReadOnlyList<ITransition> Transitions => transitions;
 
-            public HashSet<ITransition> Transitions { get; }
-
-            public StateNode(IState state)
+            internal StateNode(IState state)
             {
                 State = state;
-
-                Transitions = new HashSet<ITransition>();
             }
 
-            public void AddTransition(
-                Type to,
-                IPredicate condition)
+            internal void AddTransition(Type target, IPredicate condition)
             {
-                Transitions.Add(
-                    new Transition(to, condition));
+                transitions.Add(new Transition(target, condition));
             }
-        }
-    }
 
-    public class StateNode
-    {
-        public IState State { get; }
-
-        public HashSet<ITransition> Transitions { get; }
-
-        public StateNode(IState state)
-        {
-            State = state;
-            Transitions = new HashSet<ITransition>();
-        }
-
-        public void AddTransition(Type to, IPredicate condition)
-        {
-            Transitions.Add(new Transition(to, condition));
+            internal void RemoveTransitions(Type target)
+            {
+                transitions.RemoveAll(transition => transition.To == target);
+            }
         }
     }
 }

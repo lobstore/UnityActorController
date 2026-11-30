@@ -1,326 +1,280 @@
-using Alchemy.Inspector;
-using LOGIYGames.Character.Movement;
 using LOGIYGames.Core;
 using LOGIYGames.Core.Events;
-using LOGIYGames.EffectSystem.Examples;
-using LOGIYGames.Extensions;
 using LOGIYGames.Shared.Enums;
 using System;
 using System.Collections.Generic;
 using Unity.Cinemachine;
 using UnityEngine;
-using UnityEngine.Events;
+
 namespace LOGIYGames.Character
 {
     public partial class Actor : MonoModuleBase, IControllable
     {
-        [SerializeReference][ReadOnly] ICharacterInputReader InputReader;
-        [field: SerializeField][field: ReadOnly] public CharacterInput Input { get; private set; }
-        [field: SerializeReference][field: ReadOnly] public IMovementStrategy MovementStrategy { get; set; }
-        [field: SerializeReference][field: ReadOnly] public IRotationStrategy RotationStrategy { get; set; }
+        [SerializeReference] private ICharacterInputReader inputReader;
+
+        [field: SerializeField] public CharacterInput Input { get; private set; }
+        [field: SerializeReference] public IMovementStrategy MovementStrategy { get; set; }
+        [field: SerializeReference] public IRotationStrategy RotationStrategy { get; set; }
+
         public IEventDispatcher EventBus { get; private set; } = new EventDispatcher();
         [field: SerializeField] public CameraTarget CameraTarget { get; private set; }
-        [ReadOnly] public MovementData RuntimeMovement;
-        #region Modules
+        [SerializeField] public MovementData RuntimeMovement;
+
         public MovementWrapperBase Motor { get; private set; }
         public SensorsModule Sensors { get; private set; }
-        #endregion
 
         [Header("State Machine Configuration")]
         public StateMachine MovementStateMachine { get; private set; }
-        public MovementBuilder movementPreset;
-        private Dictionary<Type, MovementStateBase> m_movementStates = new();
+        [SerializeField] public MovementBuilder movementPreset;
+        [SerializeField] private float maxHeadAngle = 80f;
+
+        private readonly Dictionary<Type, IState> movementStates = new();
+
         private void Awake()
         {
             Motor = GetComponent<MovementWrapperBase>();
             Sensors = GetComponent<SensorsModule>();
             InitializeStateMachine();
         }
-        public override void OnFixedUpdate(float fixedDeltaTime)
-        {
-            base.OnFixedUpdate(fixedDeltaTime);
-            MovementStateMachine.FixedUpdate();
-        }
-        public override void OnLateUpdate(float deltaTime)
-        {
-            base.OnLateUpdate(deltaTime);
 
-            MovementStateMachine.LateUpdate();
-        }
         public override void OnUpdate(float deltaTime)
         {
             base.OnUpdate(deltaTime);
-            if (InputReader != null)
-            {
-                Input = InputReader.GetInput();
-            }
+
+            if (inputReader != null)
+                Input = inputReader.GetInput();
+
             if (MovementStrategy != null)
-            {
                 RuntimeMovement.TargetDirection = MovementStrategy.GetMovementDirection();
-            }
+
             if (RotationStrategy != null)
-            {
                 RuntimeMovement.TargetRotation = RotationStrategy.GetRotation();
 
-            }
             UpdateSpeed();
             CalculateDeltaYaw();
-            MovementStateMachine.Update();
+            MovementStateMachine?.Update();
         }
 
-        #region Rotation Methods
-        public void RotateToDirection(Vector3 desiredDirection, float turnSmoothTime = 0)
+        public override void OnFixedUpdate(float fixedDeltaTime)
         {
-            Quaternion targetRotation = Quaternion.LookRotation(desiredDirection, Motor.transform.up);
+            base.OnFixedUpdate(fixedDeltaTime);
+            MovementStateMachine?.FixedUpdate();
+        }
+
+        public override void OnLateUpdate(float deltaTime)
+        {
+            base.OnLateUpdate(deltaTime);
+            MovementStateMachine?.LateUpdate();
+        }
+
+        public void RotateToDirection(Vector3 desiredDirection, float turnSmoothTime = 0f)
+        {
+            if (desiredDirection.sqrMagnitude <= Mathf.Epsilon)
+                return;
+
+            var targetRotation = Quaternion.LookRotation(desiredDirection, Motor.transform.up);
             Rotate(targetRotation, turnSmoothTime);
         }
-        public void RotateToPosition(Vector3 position, float turnSmoothTime = 0)
+
+        public void RotateToPosition(Vector3 position, float turnSmoothTime = 0f)
         {
-            Vector3 desiredDirection = position - Motor.transform.position;
+            var desiredDirection = position - Motor.transform.position;
             RotateToDirection(desiredDirection.normalized, turnSmoothTime);
         }
-        public void Rotate(Quaternion targetRotation, float turnSpeed = 0)
-        {
 
+        public void Rotate(Quaternion targetRotation, float turnSpeed = 0f)
+        {
             if (turnSpeed > 0f)
             {
-                Quaternion smoothedRotation = Quaternion.RotateTowards(transform.rotation, targetRotation, turnSpeed * Time.deltaTime);
+                var smoothedRotation = Quaternion.RotateTowards(
+                    transform.rotation,
+                    targetRotation,
+                    turnSpeed * Time.deltaTime);
+
                 Motor.SetRotation(smoothedRotation);
+                return;
             }
-            else
-            {
-                Motor.SetRotation(targetRotation);
-            }
+
+            Motor.SetRotation(targetRotation);
         }
+
         public void Rotate()
         {
-            if (RotationStrategy is InputPlanarRotation)
+            if (RotationStrategy is IImmediateRotationStrategy)
             {
                 Rotate(RuntimeMovement.TargetRotation);
-            }
-            else
-            {
-                Rotate(RuntimeMovement.TargetRotation, RuntimeMovement.TurnSmoothTime);
+                return;
             }
 
+            Rotate(RuntimeMovement.TargetRotation, RuntimeMovement.TurnSmoothTime);
         }
-        [SerializeField] private float maxHeadAngle = 80f;
 
-        public void RotateHead(Quaternion quaternion)
+        public void RotateHead(Quaternion rotation)
         {
-            Transform head = CameraTarget.TrackingTarget;
-            Transform parent = head.parent;
+            if (CameraTarget?.TrackingTarget == null)
+                return;
 
-            // Переводим желаемый поворот в локальный (относительно родителя)
-            Quaternion local = Quaternion.Inverse(parent.rotation) * quaternion;
+            var head = CameraTarget.TrackingTarget;
+            var parent = head.parent;
+            if (parent == null)
+                return;
 
-            local.ToAngleAxis(out float angle, out Vector3 axis);
+            var local = Quaternion.Inverse(parent.rotation) * rotation;
+            local.ToAngleAxis(out var angle, out var axis);
 
-            // Кратчайший путь (0..180)
             if (angle > 180f)
             {
                 angle = 360f - angle;
                 axis = -axis;
             }
 
-            // Ограничиваем конусом 80°
             angle = Mathf.Min(angle, maxHeadAngle);
-
-            // Применяем обратно
-            Quaternion clampedLocal = Quaternion.AngleAxis(angle, axis);
-            head.rotation = parent.rotation * clampedLocal;
+            head.rotation = parent.rotation * Quaternion.AngleAxis(angle, axis);
         }
+
         public void ResetHeadRotation()
         {
-            CameraTarget.TrackingTarget.localRotation = Quaternion.identity;
+            if (CameraTarget?.TrackingTarget != null)
+                CameraTarget.TrackingTarget.localRotation = Quaternion.identity;
         }
+
         private void CalculateDeltaYaw()
         {
-            RuntimeMovement.DeltaYaw = Mathf.DeltaAngle(transform.eulerAngles.y, RuntimeMovement.TargetRotation.eulerAngles.y);
+            RuntimeMovement.DeltaYaw = Mathf.DeltaAngle(
+                transform.eulerAngles.y,
+                RuntimeMovement.TargetRotation.eulerAngles.y);
+
             if (Mathf.Abs(RuntimeMovement.DeltaYaw) < 0.01f)
-            {
-                RuntimeMovement.DeltaYaw = 0;
-            }
+                RuntimeMovement.DeltaYaw = 0f;
         }
 
-        #endregion
         private void UpdateSpeed()
         {
-            var mult = 1 - Mathf.Abs(Sensors.GroundAngle) / 180;
-            float targetSpeed = RuntimeMovement.TargetSpeed * Mathf.Clamp(mult, 0.9f, 1f);
-            if (Input.MovementInput.magnitude > 0)
-            {
-                if (RuntimeMovement.CurrentSpeed <= targetSpeed)
-                {
-                    RuntimeMovement.CurrentSpeed = Mathf.MoveTowards(RuntimeMovement.CurrentSpeed, targetSpeed, RuntimeMovement.Acceleration * Time.deltaTime);
+            if (Sensors == null)
+                return;
 
-                }
-                else
-                {
-                    RuntimeMovement.CurrentSpeed = Mathf.MoveTowards(RuntimeMovement.CurrentSpeed, targetSpeed, RuntimeMovement.Deceleration * Time.deltaTime);
-                }
-            }
-            else
-            {
-                if (RuntimeMovement.CurrentSpeed < 0.001f)
-                {
-                    RuntimeMovement.CurrentSpeed = 0;
-                }
-                else
-                {
+            var slopeMultiplier = 1f - Mathf.Abs(Sensors.GroundAngle) / 180f;
+            var targetSpeed = RuntimeMovement.TargetSpeed * Mathf.Clamp(slopeMultiplier, 0.9f, 1f);
 
-                    RuntimeMovement.CurrentSpeed = Mathf.MoveTowards(RuntimeMovement.CurrentSpeed, 0, RuntimeMovement.Deceleration * Time.deltaTime);
-                }
+            if (Input.MovementInput.sqrMagnitude > 0f)
+            {
+                var rate = RuntimeMovement.CurrentSpeed <= targetSpeed
+                    ? RuntimeMovement.Acceleration
+                    : RuntimeMovement.Deceleration;
+
+                RuntimeMovement.CurrentSpeed = Mathf.MoveTowards(
+                    RuntimeMovement.CurrentSpeed,
+                    targetSpeed,
+                    rate * Time.deltaTime);
+
+                return;
             }
-            //RuntimeMovement.Speed = RuntimeMovement.TargetSpeed;
+
+            RuntimeMovement.CurrentSpeed = Mathf.MoveTowards(
+                RuntimeMovement.CurrentSpeed,
+                0f,
+                RuntimeMovement.Deceleration * Time.deltaTime);
+
+            if (RuntimeMovement.CurrentSpeed < 0.001f)
+                RuntimeMovement.CurrentSpeed = 0f;
         }
-        #region Movement State Machine
+
         private void InitializeStateMachine()
         {
             MovementStateMachine = new StateMachine();
-            if (movementPreset != null)
-            {
-                movementPreset.Build(this);
 
-            }
-            else
+            if (movementPreset == null)
             {
-                Debug.LogError("No MovementPreset provided");
+                Debug.LogError("No MovementPreset provided", this);
+                return;
             }
+
+            movementPreset.Build(this);
         }
 
-        public void AddMovementState(MovementStateBase state)
+        public void AddMovementState(IState state)
         {
-            m_movementStates[state.GetType()] = state;
+            if (state == null)
+                throw new ArgumentNullException(nameof(state));
 
+            var type = state.GetType();
+            if (movementStates.ContainsKey(type))
+                return;
+
+            movementStates.Add(type, state);
             MovementStateMachine.AddState(state);
         }
-        public void RemoveMovementState<T>() where T : MovementStateBase
-        {
-            m_movementStates.Remove(typeof(T));
 
-            MovementStateMachine.RemoveState<T>();
-        }
-        public T GetMovementState<T>() where T : MovementStateBase
+        public void RemoveMovementState<T>() where T : IState
         {
-            if (m_movementStates.TryGetValue(typeof(T), out var state))
-                return state as T;
-
-            return null;
+            movementStates.Remove(typeof(T));
+            MovementStateMachine?.RemoveState<T>();
         }
 
-        public bool HasMovementState<T>() where T : MovementStateBase
+        public T GetMovementState<T>() where T : class, IState
         {
-            return m_movementStates.ContainsKey(typeof(T));
+            return movementStates.TryGetValue(typeof(T), out var state) ? state as T : null;
         }
-        #endregion
-        #region IControllable
-        public void SetInput(ICharacterInputReader inputReader)
+
+        public bool HasMovementState<T>() where T : IState
         {
-            InputReader = inputReader;
+            return movementStates.ContainsKey(typeof(T));
         }
+
+        public void SetInput(ICharacterInputReader reader)
+        {
+            inputReader = reader;
+        }
+
         public void ResetInput()
         {
-            Input = new CharacterInput();
+            Input = default;
         }
 
-        #endregion
         public Direction GetRelativeMovementDirection()
         {
-            Vector3 localDir;
-            localDir = Motor.transform.InverseTransformDirection(Motor.Velocity);
-            Direction direction;
-            if (localDir.magnitude == 0)
-            {
-                direction = Direction.NoMovement;
-            }
-            else
-            {
+            var localDirection = Motor.transform.InverseTransformDirection(Motor.Velocity);
+            if (localDirection.sqrMagnitude <= Mathf.Epsilon)
+                return Direction.NoMovement;
 
+            var forward = Vector3.Dot(localDirection, Vector3.forward);
+            var right = Vector3.Dot(localDirection, Vector3.right);
 
-                float forwardDot = Vector3.Dot(localDir, Vector3.forward);
-                float rightDot = Vector3.Dot(localDir, Vector3.right);
-                float upDot = Vector3.Dot(localDir, Vector3.up);
-                if (Mathf.Abs(forwardDot) > Mathf.Abs(rightDot))
-                {
-                    if (forwardDot > 0.01f)
-                        direction = Direction.Forward;
-                    else
-                        direction = Direction.Backward;
-                }
-                else
-                {
-                    if (rightDot > 0.01f)
-                        direction = Direction.Right;
-                    else
-                        direction = Direction.Left;
-                }
-            }
-            return direction;
+            if (Mathf.Abs(forward) > Mathf.Abs(right))
+                return forward > 0.01f ? Direction.Forward : Direction.Backward;
+
+            return right > 0.01f ? Direction.Right : Direction.Left;
         }
 
         public Direction GetInputRelativeDirection()
         {
-            Vector2 input = Input.MovementInput;
-
+            var input = Input.MovementInput;
             if (input.sqrMagnitude < 0.0001f)
                 return Direction.NoMovement;
 
-            Vector3 sightForward = Input.LookForward;
-            Vector3 sightRight = Input.LookRight;
-
+            var sightForward = Input.LookForward;
+            var sightRight = Input.LookRight;
             sightForward.y = 0f;
             sightRight.y = 0f;
-
             sightForward.Normalize();
             sightRight.Normalize();
 
-            // Направление движения в мировых координатах
-            Vector3 moveDirection =
-                sightForward * input.y +
-                sightRight * input.x;
+            var moveDirection = (sightForward * input.y + sightRight * input.x).normalized;
+            var forward = Vector3.Dot(transform.forward, moveDirection);
+            var right = Vector3.Dot(transform.right, moveDirection);
+            var angle = Vector3.SignedAngle(transform.forward, moveDirection, Vector3.up);
+            var absoluteAngle = Mathf.Abs(angle);
 
-            moveDirection.Normalize();
+            if (absoluteAngle >= 22.5f && absoluteAngle < 67.5f)
+                return angle > 0f ? Direction.R45 : Direction.L45;
 
-            // Проекция направления движения на оси персонажа
-            float forward = Vector3.Dot(transform.forward, moveDirection);
-            float right = Vector3.Dot(transform.right, moveDirection);
+            if (absoluteAngle >= 112.5f && absoluteAngle < 157.5f)
+                return angle > 0f ? Direction.R135 : Direction.L135;
 
-            // Угол относительно направления персонажа
-            float angle = Vector3.SignedAngle(
-                transform.forward,
-                moveDirection,
-                Vector3.up
-            );
-
-            float absAngle = Mathf.Abs(angle);
-
-            // Диагонали: угол примерно 45° или 135°
-            if (absAngle >= 22.5f && absAngle < 67.5f)
-            {
-                return angle > 0f
-                    ? Direction.R45
-                    : Direction.L45;
-            }
-
-            if (absAngle >= 112.5f && absAngle < 157.5f)
-            {
-                return angle > 0f
-                    ? Direction.R135
-                    : Direction.L135;
-            }
-
-            // Основные направления
             if (Mathf.Abs(forward) > Mathf.Abs(right))
-            {
-                return forward > 0f
-                    ? Direction.Forward
-                    : Direction.Backward;
-            }
+                return forward > 0f ? Direction.Forward : Direction.Backward;
 
-            return right > 0f
-                ? Direction.Right
-                : Direction.Left;
+            return right > 0f ? Direction.Right : Direction.Left;
         }
     }
 }

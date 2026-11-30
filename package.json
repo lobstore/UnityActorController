@@ -1,0 +1,19 @@
+{
+    "name": "com.lobstore.unity-actor-controller",
+    "version": "1.0.0",
+    "displayName": "Unity Actor Controller",
+    "description": "Modular actor controller with configurable movement, sensors, input and camera integration.",
+    "unity": "6000.3",
+    "dependencies": {
+        "com.unity.cinemachine": "3.1.8",
+        "com.unity.inputsystem": "1.20.1",
+        "com.unity.test-framework": "1.4.3"
+    },
+    "samples": [
+        {
+            "displayName": "Start Point",
+            "description": "Character movement, animation, player input and camera switching sample.",
+            "path": "Samples~/StartPoint"
+        }
+    ]
+}

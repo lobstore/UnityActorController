@@ -1,42 +1,71 @@
 using System.Collections.Generic;
-using System.Linq;
 using UnityEngine;
+
 namespace LOGIYGames
 {
     public class ModulesController : MonoBehaviour
     {
-        List<IModule> modules = new();
-        List<IModule> enabledModules = new();
+        private IModule[] modules = System.Array.Empty<IModule>();
+
         private void Awake()
         {
-            modules = GetComponents<IModule>().ToList();
+            var components = GetComponents<MonoBehaviour>();
+            var foundModules = new List<IModule>(components.Length);
 
-            foreach (var module in modules)
+            for (var i = 0; i < components.Length; i++)
             {
-                module.Initialize();
+                if (components[i] is IModule module)
+                    foundModules.Add(module);
             }
-            modules = modules.AsParallel().OrderBy(x => x.ModulePriority).ToList();
-            enabledModules = modules.Where(x => x.Enabled).ToList();
+
+            modules = foundModules.ToArray();
+
+            for (var i = 0; i < modules.Length; i++)
+                modules[i].Initialize();
+
+            for (var i = 1; i < modules.Length; i++)
+            {
+                var module = modules[i];
+                var j = i - 1;
+
+                while (j >= 0 && modules[j].ModulePriority > module.ModulePriority)
+                {
+                    modules[j + 1] = modules[j];
+                    j--;
+                }
+
+                modules[j + 1] = module;
+            }
+
         }
-        void Update()
+
+        private void Update()
         {
-            foreach (var module in enabledModules)
+            for (var i = 0; i < modules.Length; i++)
             {
-                module.OnUpdate(Time.deltaTime);
+                var module = modules[i];
+                if (module.Enabled)
+                    module.OnUpdate(Time.deltaTime);
             }
         }
+
         private void FixedUpdate()
         {
-            foreach (var module in enabledModules)
+            for (var i = 0; i < modules.Length; i++)
             {
-                module.OnFixedUpdate(Time.fixedDeltaTime);
+                var module = modules[i];
+                if (module.Enabled)
+                    module.OnFixedUpdate(Time.fixedDeltaTime);
             }
         }
+
         private void LateUpdate()
         {
-            foreach (var module in enabledModules)
+            for (var i = 0; i < modules.Length; i++)
             {
-                module.OnLateUpdate(Time.deltaTime);
+                var module = modules[i];
+                if (module.Enabled)
+                    module.OnLateUpdate(Time.deltaTime);
             }
         }
     }

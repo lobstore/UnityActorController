@@ -1,3 +1,4 @@
+using LOGIYGames.Core;
 using UnityEngine;
 
 namespace LOGIYGames.Character.Movement
@@ -7,10 +8,9 @@ namespace LOGIYGames.Character.Movement
         public void Create(Actor character)
         {
             var state = CreateState(character);
-
             character.AddMovementState(state);
         }
 
-        protected abstract MovementStateBase CreateState(Character.Actor character);
+        protected abstract IState CreateState(Character.Actor character);
     }
 }
