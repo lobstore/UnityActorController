@@ -1,0 +1,29 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: ab72a5d85ff7fcd4981504145458fd15, type: 3}
+  m_Name: StopMovementStateFactory
+  m_EditorClassIdentifier: Assembly-CSharp::LOGIYGames.StopMovementStateFactory
+  stateData:
+    TurnSmoothTime: 200
+    Acceleration: 0
+    Deceleration: 4
+    TargetSpeed: 0
+    ActionFrameDuration: 0
+    IsAnimationDrivenMovement: 1
+    IsAnimationDrivenRotation: 1
+    UseProjectionOnPlane: 0
+    ResetVelocityOnEnter: 0
+    ResetVelocityOnExit: 0
+    ResetSpeedOnEnter: 0
+    ResetSpeedOnExit: 0
+    Duration: 0.2
+    Cooldown: 0

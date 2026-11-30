@@ -1,0 +1,71 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 60036529bf7710f41a5997992a2f9c94, type: 3}
+  m_Name: BaseMovementPreset
+  m_EditorClassIdentifier: Assembly-CSharp::LOGIYGames.MinimalStatesSet
+  additionalStartupStates:
+  - {fileID: 11400000, guid: c8e2b91fc9745944b9b65e116ad532b6, type: 2}
+  - {fileID: 11400000, guid: 8db2fb31d9f9e9648a8de8fb36e95b0f, type: 2}
+  - {fileID: 11400000, guid: b337aceb9286b574393065cc72798203, type: 2}
+  - {fileID: 11400000, guid: 8108747a8334bcc438b500bf4e4b8cde, type: 2}
+  - {fileID: 11400000, guid: e2223e95169539d48a1dfadbe3620164, type: 2}
+  - {fileID: 11400000, guid: b9abc61fafa92a34eaccb7b9f13e4602, type: 2}
+  - {fileID: 11400000, guid: 819fb762a8c089b468a0f760bb5311bf, type: 2}
+  - {fileID: 11400000, guid: e572921c8c283c94cb06f2129825d24d, type: 2}
+  - {fileID: 11400000, guid: 27e124eb806884447a7a994ab695e134, type: 2}
+  - {fileID: 11400000, guid: a8bd9365750977843b709d4f2aa31cc5, type: 2}
+  - {fileID: 11400000, guid: 3b6a5b5dd8b32d943937cfccd994f495, type: 2}
+  - {fileID: 11400000, guid: c5f7fbfcdb6c1164d8532b68ba1b7418, type: 2}
+  - {fileID: 11400000, guid: 2cf33e989fdd1bb41b2077e01cb0ba8c, type: 2}
+  - {fileID: 11400000, guid: 07a63ebe9d19fc34987d3b4863ad1ae6, type: 2}
+  - {fileID: 11400000, guid: 8ee92645d1d51f1498a13dd128524b2f, type: 2}
+  - {fileID: 11400000, guid: e831dc6b093504b4bb3a5bd19f13b97b, type: 2}
+  - {fileID: 11400000, guid: 7c7b50a5b5c4a404eb0ee10115a755ba, type: 2}
+  idleMovementStateData:
+    TurnSmoothTime: 200
+    Acceleration: 0
+    Deceleration: 2
+    TargetSpeed: 0
+    ActionFrameDuration: 0
+    IsAnimationDrivenMovement: 0
+    IsAnimationDrivenRotation: 0
+    UseProjectionOnPlane: 0
+    ResetVelocityOnEnter: 0
+    ResetVelocityOnExit: 0
+    ResetSpeedOnEnter: 0
+    ResetSpeedOnExit: 0
+  runMovementStateData:
+    TurnSmoothTime: 200
+    Acceleration: 2
+    Deceleration: 1
+    TargetSpeed: 1
+    ActionFrameDuration: 0.2
+    IsAnimationDrivenMovement: 0
+    IsAnimationDrivenRotation: 0
+    UseProjectionOnPlane: 0
+    ResetVelocityOnEnter: 0
+    ResetVelocityOnExit: 0
+    ResetSpeedOnEnter: 0
+    ResetSpeedOnExit: 0
+  fallingMovementStateData:
+    TurnSmoothTime: 200
+    Acceleration: 0
+    Deceleration: 0
+    TargetSpeed: 0
+    ActionFrameDuration: 2
+    IsAnimationDrivenMovement: 0
+    IsAnimationDrivenRotation: 0
+    UseProjectionOnPlane: 0
+    ResetVelocityOnEnter: 0
+    ResetVelocityOnExit: 0
+    ResetSpeedOnEnter: 0
+    ResetSpeedOnExit: 0
