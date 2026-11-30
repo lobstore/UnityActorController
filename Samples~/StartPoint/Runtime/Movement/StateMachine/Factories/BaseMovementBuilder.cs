@@ -46,10 +46,8 @@ namespace LOGIYGames.Character.Movement
 
             character.AddMovementState(new RunMovementState(character, runMovementStateData));
 
-            additionalStartupStates.ForEach((state) =>
-            {
+            foreach (var state in additionalStartupStates)
                 state.Create(character);
-            });
         }
 
         private void ConfigureTransitions(Actor character)

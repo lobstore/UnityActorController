@@ -1,7 +1,9 @@
 {
-    "name": "LOGIYGames.Core",
-    "rootNamespace": "LOGIYGames.Core",
-    "references": [],
+    "name": "LOGIYGames.ActorController",
+    "rootNamespace": "LOGIYGames",
+    "references": [
+        "Unity.Cinemachine"
+    ],
     "includePlatforms": [],
     "excludePlatforms": [],
     "allowUnsafeCode": false,
